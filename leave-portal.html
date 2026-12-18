@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>छुट्टी आवेदन व स्वीकृति पोर्टल (Cloud Sync)</title>
+  <style>
+    :root {
+      --bg: #f4f6f9; --card: #ffffff; --primary: #1f3a52; --accent: #2b6cb0;
+      --text: #0f172a; --muted: #64748b; --border: #cbd5e1;
+      --ok-bg: #dcfce7; --ok-fg: #166534; --warn-bg: #fef3c7; --warn-fg: #92400e; --bad-bg: #fee2e2; --bad-fg: #991b1b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header { background: var(--primary); color: #fff; padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 18px; }
+    .container { max-width: 1180px; margin: 18px auto; padding: 0 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; }
+    .bal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+    .bal-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .bal-num { font-size: 22px; font-weight: 700; color: var(--primary); }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    input, select, textarea { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 14px; }
+    textarea { min-height: 70px; resize: vertical; }
+    button { background: var(--accent); color: #fff; border: 0; border-radius: 7px; padding: 9px 14px; font-size: 14px; cursor: pointer; font-weight: 600; }
+    button.secondary { background: #475569; }
+    button.approve { background: #15803d; padding: 6px 10px; font-size: 12px; }
+    button.reject { background: #b91c1c; padding: 6px 10px; font-size: 12px; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-block; }
+    .Pending { background: var(--warn-bg); color: var(--warn-fg); }
+    .Approved { background: var(--ok-bg); color: var(--ok-fg); }
+    .Rejected { background: var(--bad-bg); color: var(--bad-fg); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border: 1px solid var(--border); padding: 8px; text-align: left; vertical-align: top; }
+    th { background: #eef2f6; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .hidden { display: none; }
+    .topbar-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>छुट्टी आवेदन व स्वीकृति पोर्टल</h1>
+      <div class="muted" style="color:#cbd5e1;">Google Sheet Cloud Sync • 1 Admin • Auto Leave Balance</div>
+    </div>
+    <div class="topbar-right" id="sessionBar"></div>
+  </header>
+
+  <div class="container">
+    <div class="card" id="loginCard">
+      <h2 style="margin-top:0;">मोबाइल नंबर से लॉगिन</h2>
+      <div class="grid">
+        <div>
+          <label>मोबाइल नंबर (10 अंक)</label>
+          <input id="mobileInput" type="tel" maxlength="10" placeholder="98XXXXXXXX" />
+        </div>
+        <div style="display:flex; align-items:end;">
+          <button type="button" onclick="sendOtp()">OTP भेजें</button>
+        </div>
+      </div>
+      <div id="otpBox" class="hidden" style="margin-top:12px;">
+        <div class="grid">
+          <div>
+            <label>OTP दर्ज करें <span class="muted" id="otpHint"></span></label>
+            <input id="otpInput" type="text" maxlength="6" placeholder="6 अंकों का OTP" />
+          </div>
+          <div style="display:flex; align-items:end;">
+            <button type="button" onclick="verifyOtp()">सत्यापित करें व लॉगिन करें</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="appSection" class="hidden">
+      <div class="card hidden" id="staffBalanceCard">
+        <h2 style="margin-top:0;">आपका शेष छुट्टी बैलेंस</h2>
+        <div class="bal-grid">
+          <div class="bal-box"><div class="muted">CL शेष</div><div class="bal-num" id="balCL">0</div></div>
+          <div class="bal-box"><div class="muted">PL शेष</div><div class="bal-num" id="balPL">0</div></div>
+          <div class="bal-box"><div class="muted">Medical शेष</div><div class="bal-num" id="balML">0</div></div>
+        </div>
+      </div>
+
+      <div class="card hidden" id="staffRegCard">
+        <h2 style="margin-top:0;">स्टाफ रजिस्ट्रेशन व बैलेंस (केवल Admin)</h2>
+        <form onsubmit="registerStaff(event)">
+          <div class="grid">
+            <div><label>मोबाइल *</label><input id="regMobile" type="tel" maxlength="10" required /></div>
+            <div><label>नाम *</label><input id="regName" required /></div>
+            <div><label>पदनाम *</label><input id="regDesignation" required /></div>
+            <div><label>मुख्यालय *</label><input id="regHq" required /></div>
+            <div><label>CL *</label><input id="regCL" type="number" step="0.5" value="15" required /></div>
+            <div><label>PL *</label><input id="regPL" type="number" step="0.5" value="30" required /></div>
+            <div><label>Medical *</label><input id="regML" type="number" step="0.5" value="20" required /></div>
+          </div>
+          <div style="margin-top:12px;"><button type="submit">सेव / अपडेट करें</button></div>
+        </form>
+        <div style="overflow-x:auto; margin-top:14px;">
+          <table>
+            <thead><tr><th>मोबाइल</th><th>नाम</th><th>पदनाम</th><th>मुख्यालय</th><th>CL</th><th>PL</th><th>Medical</th></tr></thead>
+            <tbody id="staffTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card hidden" id="applyCard">
+        <h2 style="margin-top:0;">नया छुट्टी / अनुमति आवेदन</h2>
+        <form onsubmit="submitLeave(event)">
+          <div class="grid">
+            <div><label>नाम</label><input id="staffName" readonly /></div>
+            <div><label>पदनाम</label><input id="designation" readonly /></div>
+            <div><label>मुख्यालय</label><input id="headquarters" readonly /></div>
+            <div>
+              <label>प्रकार *</label>
+              <select id="leaveType" required>
+                <option value="CL">CL</option>
+                <option value="PL">PL</option>
+                <option value="Medical Leave">Medical Leave</option>
+                <option value="मुख्यालय छोड़ने की अनुमति">मुख्यालय छोड़ने की अनुमति</option>
+              </select>
+            </div>
+            <div><label>Start Date *</label><input id="startDate" type="date" required onchange="syncEndDateMin()" /></div>
+            <div><label>End Date *</label><input id="endDate" type="date" required /></div>
+          </div>
+          <div style="margin-top:12px;"><label>कारण *</label><textarea id="reason" required></textarea></div>
+          <div style="margin-top:12px;"><button type="submit">आवेदन भेजें</button></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h2 id="listTitle" style="margin:0;">आवेदन सूची</h2>
+          <button type="button" class="secondary" onclick="refreshData()">Refresh</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>समय</th><th>मोबाइल</th><th>नाम</th><th>पदनाम</th><th>मुख्यालय</th>
+                <th>प्रकार</th><th>Start</th><th>End</th><th>दिन</th><th>कारण</th><th>स्थिति</th><th>कार्रवाई</th>
+              </tr>
+            </thead>
+            <tbody id="listBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // यहाँ Step 2 वाला Google Apps Script Web App URL डालें
+    const API_URL = "https://script.google.com/macros/s/AKfycbxQH814UQ3jO_njNg6DockqwO6qlZ0WdLr4_ZG5695T1V7VhywKPkfogl8AsPhxvorF/exec";
+    const SESSION_KEY = "office_leave_cloud_session_v1";
+
+    let STATE = { adminMobile: "9999999999", staff: [], leaves: [] };
+    let generatedOtp = null;
+
+    function getSession() { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); }
+    function isAdmin(s) { return s && String(s.mobile) === String(STATE.adminMobile); }
+    function findStaff(m) { return STATE.staff.find(x => String(x.mobile) === String(m)) || null; }
+
+    async function apiGet() {
+      const res = await fetch(`${API_URL}?action=bootstrap`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Load failed");
+      STATE = { adminMobile: String(data.adminMobile), staff: data.staff || [], leaves: data.leaves || [] };
+    }
+
+    async function apiPost(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Save failed");
+      await apiGet();
+    }
+
+    function syncEndDateMin() {
+      const s = document.getElementById("startDate").value;
+      const e = document.getElementById("endDate");
+      e.min = s || "";
+      if (s && e.value && e.value < s) e.value = s;
+    }
+
+    function calcDays(sStr, eStr) {
+      const s = new Date(sStr + "T00:00:00"), e = new Date(eStr + "T00:00:00");
+      if (isNaN(s) || isNaN(e) || e < s) return 0;
+      return Math.round((e - s) / 86400000) + 1;
+    }
+
+    async function sendOtp() {
+      const mobile = document.getElementById("mobileInput").value.trim();
+      if (!/^\d{10}$/.test(mobile)) return alert("10 अंकों का मोबाइल नंबर डालें।");
+      if (!API_URL.startsWith("http")) return alert("पहले API_URL में Apps Script Web App URL डालें।");
+      await apiGet();
+      if (mobile !== STATE.adminMobile && !findStaff(mobile)) {
+        return alert("यह नंबर Admin द्वारा रजिस्टर नहीं है।");
+      }
+      generatedOtp = String(Math.floor(100000 + Math.random() * 900000));
+      document.getElementById("otpBox").classList.remove("hidden");
+      document.getElementById("otpHint").textContent = `(डेमो OTP: ${generatedOtp})`;
+    }
+
+    function verifyOtp() {
+      const mobile = document.getElementById("mobileInput").value.trim();
+      const otp = document.getElementById("otpInput").value.trim();
+      if (!generatedOtp || otp !== generatedOtp) return alert("OTP गलत है।");
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ mobile }));
+      generatedOtp = null;
+      document.getElementById("otpBox").classList.add("hidden");
+      syncUI();
+    }
+
+    function logout() { localStorage.removeItem(SESSION_KEY); syncUI(); }
+
+    async function refreshData() {
+      await apiGet();
+      renderAll();
+    }
+
+    async function registerStaff(e) {
+      e.preventDefault();
+      const s = getSession();
+      const staff = {
+        mobile: document.getElementById("regMobile").value.trim(),
+        name: document.getElementById("regName").value.trim(),
+        designation: document.getElementById("regDesignation").value.trim(),
+        headquarters: document.getElementById("regHq").value.trim(),
+        cl: Number(document.getElementById("regCL").value || 0),
+        pl: Number(document.getElementById("regPL").value || 0),
+        ml: Number(document.getElementById("regML").value || 0)
+      };
+      try {
+        await apiPost({ action: "registerStaff", actorMobile: s.mobile, staff });
+        e.target.reset();
+        renderAll();
+        alert("स्टाफ सेव हो गया।");
+      } catch (err) { alert(err.message); }
+    }
+
+    async function submitLeave(e) {
+      e.preventDefault();
+      const s = getSession();
+      const staff = findStaff(s.mobile);
+      const startDate = document.getElementById("startDate").value;
+      const endDate = document.getElementById("endDate").value;
+      const days = calcDays(startDate, endDate);
+      if (days <= 0) return alert("End Date सही चुनें।");
+      const leave = {
+        id: "LV-" + Date.now(),
+        timestamp: new Date().toLocaleString("hi-IN"),
+        mobile: s.mobile,
+        staffName: staff.name,
+        designation: staff.designation,
+        headquarters: staff.headquarters,
+        leaveType: document.getElementById("leaveType").value,
+        startDate, endDate, days,
+        reason: document.getElementById("reason").value.trim()
+      };
+      try {
+        await apiPost({ action: "submitLeave", leave });
+        document.getElementById("startDate").value = "";
+        document.getElementById("endDate").value = "";
+        document.getElementById("reason").value = "";
+        renderAll();
+        alert("आवेदन भेज दिया गया।");
+      } catch (err) { alert(err.message); }
+    }
+
+    async function decide(id, status) {
+      const s = getSession();
+      const remark = (document.getElementById("rem-" + id)?.value || "").trim();
+      try {
+        await apiPost({ action: "decideLeave", actorMobile: s.mobile, id, status, remark });
+        renderAll();
+      } catch (err) { alert(err.message); }
+    }
+
+    function esc(v) { return String(v ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m])); }
+
+    function renderAll() {
+      const s = getSession();
+      if (!s) return;
+      const admin = isAdmin(s);
+      document.getElementById("staffRegCard").classList.toggle("hidden", !admin);
+      document.getElementById("applyCard").classList.toggle("hidden", admin);
+      document.getElementById("staffBalanceCard").classList.toggle("hidden", admin);
+      document.getElementById("listTitle").textContent = admin ? "सभी आवेदन (Admin)" : "मेरे आवेदन";
+
+      if (admin) {
+        document.getElementById("staffTableBody").innerHTML = STATE.staff.map(x =>
+          `<tr><td>${esc(x.mobile)}</td><td>${esc(x.name)}</td><td>${esc(x.designation)}</td><td>${esc(x.headquarters)}</td><td>${x.cl}</td><td>${x.pl}</td><td>${x.ml}</td></tr>`
+        ).join("") || `<tr><td colspan="7" class="muted">कोई स्टाफ नहीं।</td></tr>`;
+      } else {
+        const me = findStaff(s.mobile);
+        if (me) {
+          document.getElementById("staffName").value = me.name;
+          document.getElementById("designation").value = me.designation;
+          document.getElementById("headquarters").value = me.headquarters;
+          document.getElementById("balCL").textContent = me.cl;
+          document.getElementById("balPL").textContent = me.pl;
+          document.getElementById("balML").textContent = me.ml;
+        }
+      }
+
+      const rows = admin ? STATE.leaves : STATE.leaves.filter(r => String(r.mobile) === String(s.mobile));
+      document.getElementById("listBody").innerHTML = rows.map(r => {
+        const act = admin
+          ? `<div class="row-actions">
+               <input id="rem-${r.id}" value="${esc(r.remark)}" placeholder="टिप्पणी" style="width:110px;padding:5px;font-size:12px;" />
+               <button class="approve" onclick="decide('${r.id}','Approved')">Approve</button>
+               <button class="reject" onclick="decide('${r.id}','Rejected')">Reject</button>
+             </div>`
+          : esc(r.remark || "—");
+        return `<tr>
+          <td>${esc(r.timestamp)}</td><td>${esc(r.mobile)}</td><td>${esc(r.staffName)}</td><td>${esc(r.designation)}</td>
+          <td>${esc(r.headquarters)}</td><td>${esc(r.leaveType)}</td><td>${esc(r.startDate)}</td><td>${esc(r.endDate)}</td>
+          <td>${esc(r.days)}</td><td>${esc(r.reason)}</td><td><span class="badge ${r.status}">${r.status}</span></td><td>${act}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="12" class="muted">कोई आवेदन नहीं।</td></tr>`;
+    }
+
+    async function syncUI() {
+      const s = getSession();
+      const bar = document.getElementById("sessionBar");
+      if (!s) {
+        bar.innerHTML = "";
+        document.getElementById("loginCard").classList.remove("hidden");
+        document.getElementById("appSection").classList.add("hidden");
+        return;
+      }
+      document.getElementById("loginCard").classList.add("hidden");
+      document.getElementById("appSection").classList.remove("hidden");
+      if (API_URL.startsWith("http")) {
+        try { await apiGet(); } catch (_) {}
+      }
+      bar.innerHTML = `<span>${s.mobile} (${isAdmin(s) ? "ADMIN" : "कार्मिक"})</span><button class="secondary" onclick="logout()">लॉगआउट</button>`;
+      renderAll();
+    }
+
+    syncUI();
+  </script>
+</body>
+</html>
